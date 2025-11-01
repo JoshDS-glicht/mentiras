@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Safar: Generador de excusas — experimental</title>
+<style>
+  :root{
+    --bg:#0f1724;
+    --card:#0b1220;
+    --accent:#7c3aed;
+    --muted:#94a3b8;
+    --glass: rgba(255,255,255,0.03);
+    --success:#16a34a;
+    --danger:#ef4444;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 10% 10%, rgba(124,58,237,0.09), transparent 8%),
+      radial-gradient(1000px 500px at 90% 90%, rgba(20,184,166,0.03), transparent 10%),
+      var(--bg);
+    color:#e6eef8;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    padding:20px;
+    display:flex;
+    gap:20px;
+    align-items:flex-start;
+    justify-content:center;
+  }
+
+  .app{
+    width:100%;
+    max-width:1100px;
+    display:grid;
+    grid-template-columns:300px 1fr;
+    gap:20px;
+  }
+
+  /* Sidebar / history */
+  .sidebar{
+    background:linear-gradient(180deg,var(--card), rgba(255,255,255,0.02));
+    border-radius:12px;
+    padding:14px;
+    box-shadow: 0 6px 18px rgba(2,6,23,0.6);
+    min-height:520px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .logo{
+    width:44px;height:44px;border-radius:10px;
+    display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--accent),#06b6d4);
+    font-weight:700;color:white;font-size:20px;
+  }
+  h1{font-size:16px;margin:0}
+  p.small{margin:0;color:var(--muted);font-size:13px}
+  .controls{display:flex;gap:8px;margin-top:6px}
+  button.btn{
+    background:var(--glass);
+    color:inherit;border:1px solid rgba(255,255,255,0.04);
+    padding:8px 10px;border-radius:8px;cursor:pointer;font-weight:600;
+  }
+  button.primary{background:linear-gradient(90deg,var(--accent),#06b6d4);border:none;color:white}
+  .history-list{overflow:auto;padding-right:6px; margin-top:6px}
+  .history-item{
+    padding:10px;border-radius:8px;background:rgba(255,255,255,0.02);margin-bottom:8px;cursor:pointer;
+    transition:transform .12s ease, background .12s;
+  }
+  .history-item:hover{transform:translateY(-3px);background:rgba(255,255,255,0.03)}
+  .history-title{font-size:13px;margin:0 0 4px 0}
+  .history-meta{font-size:12px;color:var(--muted)}
+  .empty{color:var(--muted);font-size:13px;padding:16px;text-align:center}
+
+  /* Main area */
+  .main{
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:12px;padding:18px;min-height:520px;display:flex;flex-direction:column;
+  }
+  .chat-area{flex:1;overflow:auto;padding-right:6px}
+  .input-row{display:flex;gap:12px;margin-top:12px;align-items:flex-end}
+  .field{
+    background:rgba(255,255,255,0.02);border-radius:10px;padding:12px;border:1px solid rgba(255,255,255,0.03);flex:1;
+    color:inherit;min-height:56px;resize:vertical;
+  }
+  .small{font-size:13px;color:var(--muted)}
+  .responses{display:grid;gap:10px;margin-top:12px}
+  .card{
+    background:linear-gradient(180deg, rgba(255,255,255,0.018), rgba(255,255,255,0.01));
+    border-radius:10px;padding:12px;border:1px solid rgba(255,255,255,0.03);
+  }
+  .response-meta{display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .chips{display:flex;gap:8px}
+  .chip{background:rgba(255,255,255,0.04);padding:6px 8px;border-radius:999px;font-size:12px}
+  .buttons{display:flex;gap:8px;margin-top:8px}
+  .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px;border-radius:8px;cursor:pointer}
+  .copy-btn{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px}
+  footer.note{margin-top:12px;color:var(--muted);font-size:13px}
+
+  /* responsive */
+  @media (max-width:900px){
+    .app{grid-template-columns:1fr; padding-bottom:60px}
+    .sidebar{order:2}
+    .main{order:1}
+  }
+</style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Generador de excusas">
+    <aside class="sidebar" aria-label="Historial">
+      <div class="brand">
+        <div class="logo">S</div>
+        <div>
+          <h1>Safar</h1>
+          <p class="small">Generador de excusas (usa con responsabilidad)</p>
+        </div>
+      </div>
+
+      <div class="controls" role="toolbar" aria-label="Controles">
+        <button id="newChatBtn" class="btn primary" title="Nuevo chat">Nuevo chat</button>
+        <button id="clearAllBtn" class="btn" title="Limpiar historial">Limpiar</button>
+      </div>
+
+      <div style="margin-top:6px"><span class="small">Historial</span></div>
+      <div id="historyList" class="history-list" aria-live="polite">
+        <div class="empty">Aún no hay chats. Crea uno desde la derecha ✨</div>
+      </div>
+
+      <div style="margin-top:auto">
+        <p class="small">Consejo ético: prefiero que intentes ser honesto cuando puedas. Usa excusas simples y sin perjudicar a otros.</p>
+      </div>
+    </aside>
+
+    <main class="main" aria-label="Generador">
+      <div>
+        <label for="situationInput" class="small">Describe la situación incómoda (sé breve pero claro):</label>
+        <textarea id="situationInput" class="field" placeholder="Ej: Mi jefe me pidió cubrir un turno y no quiero ir porque ya hice planes..." rows="4"></textarea>
+      </div>
+
+      <div class="input-row">
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="generateBtn" class="btn primary">Generar excusas</button>
+          <button id="generateManyBtn" class="btn">Generar 5 variaciones</button>
+          <button id="saveBtn" class="btn" title="Guardar situación y respuestas">Guardar</button>
+        </div>
+        <div style="flex:1;text-align:right">
+          <span class="small">Opciones:</span>
+          <label style="margin-left:8px;font-size:13px;color:var(--muted)">
+            <input type="checkbox" id="honestMode"> Sugerir alternativa honesta
+          </label>
+        </div>
+      </div>
+
+      <div class="chat-area" id="chatArea" tabindex="0" aria-live="polite">
+        <div id="responsesContainer" class="responses" aria-owns="responsesContainer"></div>
+      </div>
+
+      <footer class="note">
+        <strong>Nota:</strong> las excusas son plantillas automáticas; adáptalas a tu tono. Las opciones intentan ser inofensivas (evitan suplantación o fraude).
+      </footer>
+    </main>
+  </div>
+
+<script>
+/* Safar — frontend-only generator
+   - Guarda historial en localStorage (clave: safar_history)
+   - Genera 3-5 opciones a partir de plantillas seguras
+*/
+
+const situationInput = document.getElementById('situationInput');
+const generateBtn = document.getElementById('generateBtn');
+const generateManyBtn = document.getElementById('generateManyBtn');
+const saveBtn = document.getElementById('saveBtn');
+const historyList = document.getElementById('historyList');
+const responsesContainer = document.getElementById('responsesContainer');
+const newChatBtn = document.getElementById('newChatBtn');
+const clearAllBtn = document.getElementById('clearAllBtn');
+const honestModeCheckbox = document.getElementById('honestMode');
+
+const STORAGE_KEY = 'safar_history_v1';
+
+// Utilities
+const uid = () => Math.random().toString(36).slice(2,9);
+const nowReadable = ts => new Date(ts).toLocaleString();
+
+// Load history
+let history = loadHistory();
+renderHistoryList();
+
+// Event listeners
+generateBtn.addEventListener('click', () => handleGenerate(3));
+generateManyBtn.addEventListener('click', () => handleGenerate(5));
+saveBtn.addEventListener('click', saveCurrentToHistory);
+newChatBtn.addEventListener('click', clearCurrent);
+clearAllBtn.addEventListener('click', clearHistory);
+
+// Core: handle generate
+function handleGenerate(n=3){
+  const prompt = situationInput.value.trim();
+  if(!prompt){ alert('Escribe tu situación primero.'); situationInput.focus(); return; }
+
+  // Slight "AI-like" analysis: classify situation tone & target
+  const tone = analyzeTone(prompt);
+  const target = inferTarget(prompt);
+
+  const responses = generateResponses(prompt, {n,tone,target,honest: honestModeCheckbox.checked});
+  renderResponses(responses, prompt);
+}
+
+// Very simple heuristics (simula "IA" local)
+function analyzeTone(text){
+  const lower = text.toLowerCase();
+  if(/jefe|trabajo|turno|reunión|cliente/.test(lower)) return 'profesional';
+  if(/cita|pareja|amigo|fiesta|familia|familiar/.test(lower)) return 'personal';
+  if(/salud|espalda|enfermo|fiebre|dolor|hospital/.test(lower)) return 'salud';
+  return 'general';
+}
+function inferTarget(text){
+  if(/jefe|boss|manager/.test(text.toLowerCase())) return 'jefe';
+  if(/amigo|amigos|pareja|novio|novia/.test(text.toLowerCase())) return 'amigo';
+  return 'otro';
+}
+
+// Generate harmless excuse variants
+function generateResponses(prompt, opts){
+  const templates = getTemplatesByTone(opts.tone);
+  const pool = shuffle(templates).slice(0, Math.min(10,templates.length));
+  const out = [];
+  for(let i=0;i<opts.n;i++){
+    const t = pool[i % pool.length];
+    const text = fillTemplate(t, prompt, opts);
+    out.push({
+      id: uid(),
+      text,
+      type: t.type,
+      tone: opts.tone,
+      createdAt: Date.now()
+    });
+  }
+  // If honest mode, add a polite honest suggestion as last option
+  if(opts.honest){
+    out.push({
+      id: uid(),
+      text: generateHonestAlternative(prompt),
+      type: 'honest',
+      tone: 'honest',
+      createdAt: Date.now()
+    });
+  }
+  return out;
+}
+
+function getTemplatesByTone(tone){
+  // Each template must be innocuous — avoid instructions to fake docs or illegal acts.
+  const common = [
+    {type:'compromiso','text':"Lo siento, me surgió un compromiso familiar inesperado que no puedo mover; ¿podemos reprogramar?"},
+    {type:'salud','text':"Me siento mal desde temprano (migraña/malestar) y prefiero no empeorar ni contagiar a nadie."},
+    {type:'emergencia','text':"Tuve que atender una situación urgente en casa (un problema con un familiar/mascota) y no puedo salir ahora."},
+    {type:'transporte','text':"Mi transporte se complicó — hubo un retraso grande y no voy a llegar a tiempo. ¿Lo dejamos para otro día?"},
+    {type:'compromisoPrevio','text':"Justo confirmé antes un compromiso que no puedo cancelar hoy; me apena mucho."},
+    {type:'citaMedica','text':"Tengo una cita médica/consulta que me programaron y no la puedo mover — disculpa la mala suerte."},
+    {type:'problemaTecnico','text':"Se presentó un problema técnico que debo resolver (pc/alarma/servicio) y me retiene más de lo esperado."},
+    {type:'error','text':"Hubo una confusión con la fecha/hora en mi calendario, pensé que era en otro momento. Lo siento, ¿lo reagendamos?"},
+    {type:'compromisoTrabajo','text':"Me pidieron cubrir una tarea de último minuto en el trabajo y no puedo desatenderla; ¿lo podemos pasar?"}
+  ];
+
+  const professional = [
+    {type:'profesional','text':"Lamento avisar a última hora, pero debo atender una prioridad en el proyecto y no podré asistir hoy."},
+    {type:'profesional2','text':"Tengo una reunión que se alargó con un cliente; no puedo desconectarme ahora. ¿Te parece si lo vemos mañana?"}
+  ];
+
+  const personal = [
+    {type:'personal','text':"Surgió un asunto familiar/confidencial que debo atender; no alcanzaré a llegar."},
+    {type:'personal2','text':"No me siento con ánimo para socializar hoy, necesito un respiro. ¿Podemos dejarlo para otra ocasión?"}
+  ];
+
+  const health = [
+    {type:'health','text':"No me encuentro bien de salud (dolor fuerte/mareos) y prefiero descansar para no empeorar."},
+    {type:'health2','text':"Estoy teniendo una reacción (digestiva/alérgica) y necesito cuidar que no empeore."}
+  ];
+
+  if(tone === 'profesional') return [...professional,...common];
+  if(tone === 'personal') return [...personal,...common];
+  if(tone === 'salud') return [...health,...common];
+  return common;
+}
+
+function fillTemplate(template, prompt, opts){
+  // Añade detalles realistas no dañinos (hora aproximada, nombre genérico)
+  const times = ['esta tarde','esta noche','hoy por la mañana','en un par de horas','a última hora'];
+  const names = ['un familiar','mi pareja','un amigo cercano','mi vecino'];
+  const minutes = ['unos minutos','un par de horas','unos minutos más','varias horas'];
+
+  let text = template.text;
+
+  // Replacements to personalize
+  text = text.replace(/\b(familiar|familial)\b/gi, randomFrom(names));
+  if(/\b(reunión|cliente|proyecto|trabajo)\b/i.test(prompt) && template.type.includes('profesional')){
+    // append small professional detail
+    text += " Es algo que requiere mi firma/atención hoy mismo.";
+  }
+
+  // maybe add soft detail
+  if(Math.random() < 0.45){
+    text += " " + randomFrom(["Puedo proponer otra fecha.", "¿Te parece si lo reprogramamos?", "Lo siento por avisar tan tarde."]);
+  }
+
+  // Add very small plausibility detail
+  if(Math.random() < 0.35){
+    text += " (tengo que salir a las " + randomInteger(5,9) + ":" + (Math.random()<0.5?'00':'30') + ").";
+  }
+
+  return capitalize(text.trim());
+}
+
+// Honest alternative
+function generateHonestAlternative(prompt){
+  // Short, polite, honest deflect
+  const base = [
+    "La verdad: no puedo comprometerme ahora. Prefiero ser honesto y no prometer algo que no cumpliré.",
+    "Prefiero decirte la verdad: no me es posible en este momento. ¿Podemos buscar otra fecha?",
+    "Sinceramente no me siento con ánimos/energía. Gracias por comprender."
+  ];
+  return randomFrom(base);
+}
+
+/* Helpers */
+function randomFrom(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function randomInteger(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+function shuffle(a){ return a.map(v=>({v, r:Math.random()})).sort((x,y)=>x.r-y.r).map(x=>x.v); }
+function capitalize(s){ return s.charAt(0).toUpperCase() + s.slice(1); }
+
+/* Rendering responses */
+function renderResponses(responses, prompt){
+  responsesContainer.innerHTML = '';
+  responses.forEach(r => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const meta = document.createElement('div');
+    meta.className = 'response-meta';
+    const left = document.createElement('div');
+    left.innerHTML = `<div style="font-weight:700">${r.type === 'honest' ? 'Alternativa honesta' : 'Excusa ('+r.type+')'}</div>
+                      <div class="small" style="color:var(--muted)">${nowReadable(r.createdAt)}</div>`;
+    const right = document.createElement('div');
+    right.className = 'chips';
+    right.innerHTML = `<div class="chip">${r.tone}</div><div class="chip">confianza: media</div>`;
+    meta.appendChild(left); meta.appendChild(right);
+
+    const textEl = document.createElement('div');
+    textEl.style.marginTop = '8px';
+    textEl.style.whiteSpace = 'pre-wrap';
+    textEl.textContent = r.text;
+
+    const btns = document.createElement('div');
+    btns.className = 'buttons';
+    const copy = document.createElement('button');
+    copy.className = 'copy-btn btn-ghost';
+    copy.textContent = 'Copiar';
+    copy.addEventListener('click', ()=> {
+      navigator.clipboard.writeText(r.text).then(()=> {
+        copy.textContent = 'Copiado ✓';
+        setTimeout(()=> copy.textContent = 'Copiar', 1400);
+      }).catch(()=> alert('No se pudo copiar'));
+    });
+
+    const save = document.createElement('button');
+    save.className = 'btn-ghost';
+    save.textContent = 'Guardar como chat';
+    save.addEventListener('click', ()=> {
+      saveToHistory(prompt, [r]);
+      renderHistoryList();
+      alert('Guardado en historial ✔');
+    });
+
+    btns.appendChild(copy);
+    btns.appendChild(save);
+
+    card.appendChild(meta);
+    card.appendChild(textEl);
+    card.appendChild(btns);
+
+    responsesContainer.appendChild(card);
+  });
+
+  // Keep responses visible for saving
+  // Also store last generated for "Guardar" button
+  window.__lastGenerated = { prompt, responses, time: Date.now() };
+}
+
+/* History management */
+function loadHistory(){
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch(e){ return []; }
+}
+
+function saveHistory(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+}
+
+function saveToHistory(prompt, responses){
+  const entry = {
+    id: uid(),
+    prompt,
+    responses,
+    createdAt: Date.now()
+  };
+  history.unshift(entry);
+  if(history.length > 200) history = history.slice(0,200);
+  saveHistory();
+}
+
+function saveCurrentToHistory(){
+  if(!window.__lastGenerated){ alert('Primero genera excusas para guardar.'); return; }
+  saveToHistory(window.__lastGenerated.prompt, window.__lastGenerated.responses);
+  renderHistoryList();
+  alert('Guardado ✔');
+}
+
+function clearHistory(){
+  if(!confirm('¿Borrar todo el historial? Esta acción no se puede deshacer.')) return;
+  history = [];
+  saveHistory();
+  renderHistoryList();
+}
+
+function clearCurrent(){
+  situationInput.value = '';
+  responsesContainer.innerHTML = '';
+  window.__lastGenerated = null;
+}
+
+function renderHistoryList(){
+  history = loadHistory();
+  historyList.innerHTML = '';
+  if(history.length === 0){
+    historyList.innerHTML = '<div class="empty">Aún no hay chats. Crea uno desde la derecha ✨</div>';
+    return;
+  }
+  history.forEach(h => {
+    const item = document.createElement('div');
+    item.className = 'history-item';
+    const title = document.createElement('div');
+    title.className = 'history-title';
+    title.textContent = h.prompt.length > 60 ? h.prompt.slice(0,57)+'...' : h.prompt;
+    const meta = document.createElement('div');
+    meta.className = 'history-meta';
+    meta.textContent = nowReadable(h.createdAt) + ' · ' + h.responses.length + ' opción(es)';
+    item.appendChild(title);
+    item.appendChild(meta);
+    item.addEventListener('click', () => {
+      // show details in main area
+      situationInput.value = h.prompt;
+      renderResponses(h.responses, h.prompt);
+      // scroll to responses
+      responsesContainer.scrollIntoView({behavior:'smooth'});
+    });
+    historyList.appendChild(item);
+  });
+}
+
+/* On load, show last saved if any */
+if(history.length>0){
+  // show most recent
+  const last = history[0];
+  situationInput.value = last.prompt;
+  renderResponses(last.responses, last.prompt);
+}
+</script>
+</body>
+</html>
